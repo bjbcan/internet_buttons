@@ -21,6 +21,7 @@ body {
     box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
     max-width: 800px;
     width: 100%;
+    position: relative;
 }
 
 h1 {
@@ -37,6 +38,10 @@ h1 {
     margin-bottom: 30px;
 }
 
+.domain-btn-wrapper {
+    position: relative;
+}
+
 .domain-btn {
     padding: 20px 30px;
     font-size: 1.2em;
@@ -48,6 +53,40 @@ h1 {
     cursor: pointer;
     transition: all 0.3s ease;
     box-shadow: 0 4px 15px rgba(102, 126, 234, 0.4);
+    width: 100%;
+}
+
+.timer-clock {
+    position: absolute;
+    top: -6px;
+    right: -6px;
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    border: 2px solid white;
+    background: #667eea;
+    color: white;
+    font-size: 0.75em;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    line-height: 1;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3);
+    transition: all 0.2s ease;
+    z-index: 10;
+}
+
+.timer-clock:hover {
+    background: #dc3545;
+    transform: scale(1.15);
+}
+
+.timer-clock:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+    transform: none;
 }
 
 .domain-btn.enabled {
@@ -484,6 +523,183 @@ h1 {
     outline: none;
     border-color: #667eea;
     box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.1);
+}
+
+/* Status row: D toggle + status message */
+.status-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-top: 30px;
+}
+
+.status-row .status-message {
+    margin-top: 0;
+    flex: 1;
+}
+
+/* Duration toggle (clock icon button) */
+.duration-toggle {
+    width: 36px;
+    height: 36px;
+    border-radius: 8px;
+    border: 2px solid #dee2e6;
+    background-color: #f8f9fa;
+    font-size: 1.1em;
+    line-height: 1;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    opacity: 0.4;
+}
+
+.duration-toggle:hover {
+    border-color: #667eea;
+    opacity: 0.7;
+}
+
+.duration-toggle.active {
+    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+    border-color: transparent;
+    box-shadow: 0 2px 8px rgba(102, 126, 234, 0.4);
+    opacity: 1;
+}
+
+/* Duration overlay */
+.duration-overlay {
+    position: absolute;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    background: white;
+    padding: 10px 12px;
+    border-radius: 10px;
+    box-shadow: 0 8px 30px rgba(0, 0, 0, 0.25);
+    z-index: 200;
+}
+
+.duration-input {
+    width: 70px;
+    padding: 8px 10px;
+    font-size: 1em;
+    font-weight: 600;
+    text-align: center;
+    border: 2px solid #dee2e6;
+    border-radius: 6px;
+    outline: none;
+    transition: border-color 0.2s ease;
+    -moz-appearance: textfield;
+}
+
+.duration-input::-webkit-outer-spin-button,
+.duration-input::-webkit-inner-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
+}
+
+.duration-input:focus {
+    border-color: #667eea;
+}
+
+.duration-ok-btn {
+    padding: 8px 14px;
+    font-size: 0.95em;
+    font-weight: 600;
+    color: white;
+    background-color: #667eea;
+    border: none;
+    border-radius: 6px;
+    cursor: pointer;
+    transition: all 0.2s ease;
+}
+
+.duration-ok-btn:hover {
+    background-color: #5568d3;
+    transform: translateY(-1px);
+    box-shadow: 0 4px 8px rgba(102, 126, 234, 0.3);
+}
+
+/* Login overlay */
+.login-overlay {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    z-index: 1000;
+    padding: 20px;
+}
+
+.login-card {
+    background: white;
+    border-radius: 20px;
+    padding: 40px;
+    box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+    width: 100%;
+    max-width: 360px;
+    text-align: center;
+}
+
+.login-card h1 {
+    margin-bottom: 30px;
+}
+
+.login-form {
+    display: flex;
+    flex-direction: column;
+    gap: 15px;
+}
+
+.login-input {
+    padding: 14px 18px;
+    font-size: 1.1em;
+    border: 2px solid #dee2e6;
+    border-radius: 10px;
+    outline: none;
+    transition: border-color 0.2s ease;
+    text-align: center;
+}
+
+.login-input:focus {
+    border-color: #667eea;
+    box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.15);
+}
+
+.login-btn {
+    padding: 14px;
+    font-size: 1.1em;
+    font-weight: 600;
+    color: white;
+    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+    border: none;
+    border-radius: 10px;
+    cursor: pointer;
+    transition: all 0.3s ease;
+    box-shadow: 0 4px 15px rgba(102, 126, 234, 0.4);
+}
+
+.login-btn:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 6px 20px rgba(102, 126, 234, 0.6);
+}
+
+.login-btn:active {
+    transform: translateY(0);
+}
+
+.login-error {
+    margin-top: 12px;
+    color: #dc3545;
+    font-size: 0.95em;
+    font-weight: 500;
 }
 
 @media (max-width: 768px) {

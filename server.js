@@ -2,12 +2,17 @@ require('dotenv').config();
 const express = require('express');
 const axios = require('axios');
 const https = require('https');
+const crypto = require('crypto');
 const path = require('path');
 
 const app = express();
 const APP_PORT = process.env.APP_PORT || 3000;
 const PIHOLE_API_URL = process.env.PIHOLE_API_URL || 'http://localhost:3001/api';
 const BACK_END_URL = process.env.BACK_END_URL || '';
+const APP_PASSWORD = process.env.APP_PASSWORD || '';
+
+// In-memory set of valid auth tokens
+const validTokens = new Set();
 
 // Configure axios to ignore SSL certificate validation for HTTPS requests
 const httpsAgent = new https.Agent({
@@ -24,6 +29,9 @@ let indexedResult = {};
 
 // Global variable to store blocking status
 let blockingStatus = { blocking: false, timer: 0 };
+
+// Active domain timers: domainId → { timeoutId, reverseEnabled, expiresAt }
+const domainTimers = new Map();
 
 // Middleware - CORS headers to allow requests from any origin
 app.use((req, res, next) => {
@@ -43,55 +51,94 @@ app.use(express.static('public'));
 
 // API Routes
 
-// Config endpoint for front-end to get environment variables
+// Config endpoint for front-end to get environment variables (no auth required)
 app.get('/api/config', (req, res) => {
   res.json({
     APP_PORT: APP_PORT,
-    PIHOLE_API_URL: PIHOLE_API_URL
+    PIHOLE_API_URL: PIHOLE_API_URL,
+    authRequired: APP_PASSWORD.length > 0
   });
 });
 
+// Login endpoint (no auth required)
+app.post('/api/login', (req, res) => {
+  if (!APP_PASSWORD) {
+    return res.json({ token: '' });
+  }
+  const { password } = req.body;
+  if (password === APP_PASSWORD) {
+    const token = crypto.randomBytes(32).toString('hex');
+    validTokens.add(token);
+    res.json({ token });
+  } else {
+    res.status(401).json({ error: 'Invalid password' });
+  }
+});
+
+// Auth middleware for all subsequent /api/* routes
+app.use('/api', (req, res, next) => {
+  // No password set — skip auth entirely
+  if (!APP_PASSWORD) {
+    return next();
+  }
+  const authHeader = req.headers.authorization || '';
+  const token = authHeader.replace('Bearer ', '');
+  if (validTokens.has(token)) {
+    return next();
+  }
+  res.status(401).json({ error: 'Unauthorized' });
+});
+
+// Reusable helper to toggle a domain via Pi-hole API
+async function toggleDomain(id, enabled) {
+  const entry = indexedResult[id];
+  if (!entry) throw new Error(`Domain ID ${id} not found in cache`);
+
+  const urlSafeDomain = encodeURIComponent(entry.domain);
+  const body = { enabled, comment: entry.comment };
+  const url = `${PIHOLE_API_URL}/domains/deny/regex/${urlSafeDomain}`;
+  const response = await axiosInstance.put(url, body);
+  return response.data;
+}
+
 app.post('/api/setDomainStatus', async (req, res) => {
   try {
-    // check to see if an id was provided in the request body and that enabled is not null
     if (req.body.id && req.body.enabled !== null) {
+      const data = await toggleDomain(req.body.id, req.body.enabled);
 
-      const domain = indexedResult[req.body.id].domain;
-      const comment = indexedResult[req.body.id].comment;
-      // const enabledIndexed = indexedResult[req.body.id].enabled;
+      // If a duration (in minutes) was provided, schedule automatic reversal
+      const duration = parseInt(req.body.duration);
+      if (duration > 0) {
+        const domainId = String(req.body.id);
+        const reverseEnabled = !req.body.enabled;
 
-      // console.log("original domain:", domain);
-      // console.log("domain type:", typeof domain);
-      
-      // make an HTTP URL safe string from the domain
-      // encodeURIComponent properly encodes parentheses as %28 and %29
-      const urlSafeDomain = encodeURIComponent(domain);
-      // console.log("urlSafeDomain:", urlSafeDomain);
+        // Clear any existing timer for this domain
+        if (domainTimers.has(domainId)) {
+          clearTimeout(domainTimers.get(domainId).timeoutId);
+          domainTimers.delete(domainId);
+        }
 
-      // console.log("incoming req.body:", req.body);
+        const timeoutId = setTimeout(async () => {
+          try {
+            await toggleDomain(domainId, reverseEnabled);
+            console.log(`Timer expired: domain ${domainId} reverted to enabled=${reverseEnabled}`);
+          } catch (err) {
+            console.error(`Timer reversal failed for domain ${domainId}:`, err.message);
+          }
+          domainTimers.delete(domainId);
+        }, duration * 60_000);
 
-      const body = {
-        enabled: req.body.enabled,
-        comment: indexedResult[req.body.id].comment
-      };
+        domainTimers.set(domainId, {
+          timeoutId,
+          reverseEnabled,
+          expiresAt: Date.now() + duration * 60_000
+        });
 
-      // console.log("body:", JSON.stringify(body));
+        console.log(`Timer set: domain ${domainId} will revert to enabled=${reverseEnabled} in ${duration} min`);
+      }
 
-      //make a call to the PIHOLE_API_URL/domains/deny/regex/{domain} 
-      const url = `${PIHOLE_API_URL}/domains/deny/regex/${urlSafeDomain}`;
-      const response = await axiosInstance.put(url, body);
-      //output the URL and the body and the response to the console
-      // console.log("url:", url);
-      // console.log("request body:", JSON.stringify(body));
-      // console.log("response:", JSON.stringify(response.data));
-
-      // call the /api/getDomainStatusAll ffrom this file, server.js
-      // await axios.get(`/api/getDomainStatusAll`);
-
-      res.json(response.data);
-    } 
-
-
+      res.json(data);
+    }
   } catch (error) {
     console.error('Error setting domain status:', error.message);
     res.status(error.response?.status || 500).json({
@@ -99,6 +146,45 @@ app.post('/api/setDomainStatus', async (req, res) => {
       message: error.message
     });
   }
+});
+
+// Return active domain timers with remaining minutes
+app.get('/api/getDomainTimers', (req, res) => {
+  const timers = {};
+  const now = Date.now();
+  for (const [domainId, timer] of domainTimers) {
+    const remainingMs = timer.expiresAt - now;
+    if (remainingMs > 0) {
+      timers[String(domainId)] = { remainingMinutes: Math.ceil(remainingMs / 60_000) };
+    }
+  }
+  console.log('getDomainTimers:', JSON.stringify(timers), `(${domainTimers.size} in map)`);
+  res.json(timers);
+});
+
+// Cancel a single domain timer
+app.delete('/api/cancelDomainTimer/:id', (req, res) => {
+  const domainId = String(req.params.id);
+  if (domainTimers.has(domainId)) {
+    clearTimeout(domainTimers.get(domainId).timeoutId);
+    domainTimers.delete(domainId);
+    console.log(`Timer cancelled for domain ${domainId}`);
+    res.json({ success: true });
+  } else {
+    res.json({ success: false, message: 'No active timer for this domain' });
+  }
+});
+
+// Cancel all domain timers
+app.delete('/api/cancelAllDomainTimers', (req, res) => {
+  let count = 0;
+  for (const [domainId, timer] of domainTimers) {
+    clearTimeout(timer.timeoutId);
+    count++;
+  }
+  domainTimers.clear();
+  console.log(`All domain timers cancelled (${count} total)`);
+  res.json({ success: true, cancelled: count });
 });
 
 app.get('/api/getDomainStatusAll', async (req, res) => {

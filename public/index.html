@@ -12,6 +12,18 @@
     <meta name="apple-mobile-web-app-title" content="Screenager" />
 </head>
 <body>
+    <!-- Login overlay (hidden by default, shown when auth is required) -->
+    <div id="loginOverlay" class="login-overlay" style="display: none;">
+        <div class="login-card">
+            <h1>Screenager</h1>
+            <form id="loginForm" class="login-form">
+                <input type="password" id="loginPassword" class="login-input" placeholder="Password" autofocus>
+                <button type="submit" class="login-btn">Unlock</button>
+            </form>
+            <div id="loginError" class="login-error" style="display: none;">Wrong password</div>
+        </div>
+    </div>
+
     <div class="container">
         <h1>Screenager
         </h1>
@@ -43,8 +55,17 @@
                 </div>
             </div>
         </div>
-        <div id="status" class="status-message">
-            <a href="https://pi.hole/admin/queries" class="status-link" target="_blank">></a>
+        <div class="status-row">
+            <button id="durationToggle" class="duration-toggle" title="Duration mode">&#128340;</button>
+            <div id="status" class="status-message">
+                <a href="https://pi.hole/admin/queries" class="status-link" target="_blank">></a>
+            </div>
+        </div>
+
+        <!-- Duration overlay (shared, repositioned dynamically) -->
+        <div id="durationOverlay" class="duration-overlay" style="display: none;">
+            <input type="number" id="durationInput" class="duration-input" min="1" max="999" maxlength="3" value="120">
+            <button id="durationOk" class="duration-ok-btn">OK</button>
         </div>
 
     </div>
